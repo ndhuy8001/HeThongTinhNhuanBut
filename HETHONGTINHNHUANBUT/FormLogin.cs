@@ -36,60 +36,62 @@ namespace HETHONGTINHNHUANBUT
 
             if (string.IsNullOrWhiteSpace(tenDangNhap) || string.IsNullOrWhiteSpace(matKhau))
             {
-                MessageBox.Show("Đồng chí nhập thiếu tài khoản hoặc mật khẩu rồi kìa!", "Nhắc nhở nhẹ");
+                MessageBox.Show("Đồng chí nhập thiếu tài khoản hoặc mật khẩu rồi kìa!",
+                    "Nhắc nhở nhẹ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             try
             {
-                string query = "SELECT UserId, Password, fullname, GroupID, privelege FROM dbo.gUser WHERE UserId = @UserId";
+                string query = "SELECT UserId, Password, GroupID, privelege, fullname FROM dbo.gUser WHERE UserId = @UserId";
                 DataTable data = DataProvider.Instance.ExecuteQuery(query, new object[] { tenDangNhap });
 
                 if (data.Rows.Count == 0)
                 {
-                    ShowLoginFailed();
+                    MessageBox.Show("Ủa, tài khoản hoặc mật khẩu không đúng rồi nha! Đồng chí kiểm tra lại xem.",
+                        "Lỗi đăng nhập", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
                 DataRow row = data.Rows[0];
-                string dbPassword = row["Password"] == DBNull.Value ? string.Empty : row["Password"].ToString().Trim();
-                string inputPassword = matKhau.Trim();
-                string hashedInput = HashHelper.ComputeSha256(inputPassword);
+                string dbPassword = row["Password"] == DBNull.Value ? "" : row["Password"].ToString().Trim();
+                string hashedInput = HashHelper.ComputeSha256(matKhau);
 
-                bool loginSuccess = false;
-                bool shouldUpgradePassword = false;
+                bool dangNhapThanhCong;
+                bool canNangCapHash = false;
 
                 if (HashHelper.IsSha256Hash(dbPassword))
                 {
-                    loginSuccess = string.Equals(dbPassword, hashedInput, StringComparison.OrdinalIgnoreCase);
+                    dangNhapThanhCong = string.Equals(dbPassword, hashedInput, StringComparison.OrdinalIgnoreCase);
                 }
                 else
                 {
-                    loginSuccess = string.Equals(dbPassword, inputPassword, StringComparison.Ordinal)
-                                   || string.Equals(dbPassword, inputPassword, StringComparison.OrdinalIgnoreCase);
-                    shouldUpgradePassword = loginSuccess;
+                    dangNhapThanhCong =
+                        string.Equals(dbPassword, matKhau, StringComparison.Ordinal) ||
+                        string.Equals(dbPassword, matKhau, StringComparison.OrdinalIgnoreCase);
+
+                    canNangCapHash = dangNhapThanhCong;
                 }
 
-                if (!loginSuccess)
+                if (!dangNhapThanhCong)
                 {
-                    ShowLoginFailed();
+                    MessageBox.Show("Ủa, tài khoản hoặc mật khẩu không đúng rồi nha! Đồng chí kiểm tra lại xem.",
+                        "Lỗi đăng nhập", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
-                if (shouldUpgradePassword)
+                if (canNangCapHash)
                 {
-                    string updatePasswordQuery = "UPDATE dbo.gUser SET Password = @Password WHERE UserId = @UserId";
-                    DataProvider.Instance.ExecuteNonQuery(updatePasswordQuery, new object[] { hashedInput, tenDangNhap });
+                    string updateQuery = "UPDATE dbo.gUser SET Password = @Password WHERE UserId = @UserId";
+                    DataProvider.Instance.ExecuteNonQuery(updateQuery, new object[] { hashedInput, tenDangNhap });
                 }
 
-                string hoTen = row["fullname"] == DBNull.Value ? string.Empty : row["fullname"].ToString().Trim();
-                string groupID = row["GroupID"] == DBNull.Value ? string.Empty : row["GroupID"].ToString().Trim();
-                string privilege = row["privelege"] == DBNull.Value ? string.Empty : row["privelege"].ToString().Trim();
+                string hoTen = row["fullname"] == DBNull.Value ? "" : row["fullname"].ToString().Trim();
+                string groupID = row["GroupID"] == DBNull.Value ? "" : row["GroupID"].ToString().Trim();
+                string privilege = row["privelege"] == DBNull.Value ? "" : row["privelege"].ToString().Trim();
 
-                if (string.IsNullOrWhiteSpace(hoTen))
-                {
+                if (string.IsNullOrEmpty(hoTen))
                     hoTen = tenDangNhap;
-                }
 
                 this.Hide();
 
@@ -101,14 +103,9 @@ namespace HETHONGTINHNHUANBUT
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Lỗi đăng nhập: " + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Lỗi đăng nhập: " + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        }
-
-        private void ShowLoginFailed()
-        {
-            MessageBox.Show("Ủa, tài khoản hoặc mật khẩu không đúng rồi nha! Đồng chí kiểm tra lại xem.",
-                "Lỗi đăng nhập", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void btnregister_Click(object sender, EventArgs e)

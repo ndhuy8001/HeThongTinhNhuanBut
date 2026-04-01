@@ -99,7 +99,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DAL\DataProvider.cs" />
-    <Compile Include="HashHelper.cs" />
     <Compile Include="FormLogin.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -166,6 +165,7 @@
     <Compile Include="FrmTacGia.Designer.cs">
       <DependentUpon>FrmTacGia.cs</DependentUpon>
     </Compile>
+    <Compile Include="HashHelper.cs" />
     <Compile Include="FrmThanhToan.cs">
       <SubType>Form</SubType>
     </Compile>

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Data;
+using System.Drawing;
 using System.Windows.Forms;
 using HETHONGTINHNHUANBUT.DAL;
 
@@ -8,6 +9,9 @@ namespace HETHONGTINHNHUANBUT
     public partial class FrmTacGia : Form
     {
         private bool isEditing = false;
+        private Label lblTimKiem;
+        private TextBox txtTimKiem;
+        private DataTable dtTacGiaGoc;
 
         public FrmTacGia()
         {
@@ -21,7 +25,189 @@ namespace HETHONGTINHNHUANBUT
             dgvTacGia.DefaultCellStyle.Font = new System.Drawing.Font("VNI-Times", 10.2F);
             dgvTacGia.ThemeStyle.RowsStyle.Font = new System.Drawing.Font("VNI-Times", 10.2F);
 
+            InitializeSearchControls();
             SetFormState(false);
+        }
+
+        private void InitializeSearchControls()
+        {
+            if (lblTimKiem != null || txtTimKiem != null)
+                return;
+
+            lblTimKiem = new Label();
+            lblTimKiem.AutoSize = true;
+            lblTimKiem.Text = "Tìm kiếm:";
+            lblTimKiem.Location = new Point(btnThem.Left, btnThem.Bottom + 20);
+            lblTimKiem.BackColor = Color.Transparent;
+
+            txtTimKiem = new TextBox();
+            txtTimKiem.Name = "txtTimKiem";
+            txtTimKiem.Font = new Font("Segoe UI", 10F);
+            txtTimKiem.Size = new Size(260, 30);
+            txtTimKiem.Location = new Point(lblTimKiem.Right + 10, btnThem.Bottom + 15);
+            txtTimKiem.TextChanged += txtTimKiem_TextChanged;
+
+            this.Controls.Add(lblTimKiem);
+            this.Controls.Add(txtTimKiem);
+            lblTimKiem.BringToFront();
+            txtTimKiem.BringToFront();
+
+            dgvTacGia.Top = txtTimKiem.Bottom + 15;
+            dgvTacGia.Height = this.ClientSize.Height - dgvTacGia.Top - 25;
+        }
+
+        private void txtTimKiem_TextChanged(object sender, EventArgs e)
+        {
+            ApplySearchFilter();
+        }
+
+        
+        private void ApplySearchFilter()
+        {
+            try
+            {
+                if (dtTacGiaGoc == null)
+                    return;
+
+                string keyword = txtTimKiem == null ? "" : txtTimKiem.Text.Trim();
+                string normalizedKeyword = NormalizeForSearch(keyword);
+
+                if (string.IsNullOrWhiteSpace(normalizedKeyword))
+                {
+                    dgvTacGia.DataSource = dtTacGiaGoc;
+                    ApplyGridFormatting();
+                    return;
+                }
+
+                DataTable filteredTable = dtTacGiaGoc.Clone();
+
+                foreach (DataRow row in dtTacGiaGoc.Rows)
+                {
+                    string maso = row["Maso"] == DBNull.Value ? "" : row["Maso"].ToString();
+                    string hoten = row["Hoten"] == DBNull.Value ? "" : row["Hoten"].ToString();
+                    string diachi = row["Diachi"] == DBNull.Value ? "" : row["Diachi"].ToString();
+                    string dienthoai = row["Dienthoai"] == DBNull.Value ? "" : row["Dienthoai"].ToString();
+
+                    if (IsFlexibleMatch(maso, normalizedKeyword) ||
+                        IsFlexibleMatch(hoten, normalizedKeyword) ||
+                        IsFlexibleMatch(diachi, normalizedKeyword) ||
+                        IsFlexibleMatch(dienthoai, normalizedKeyword))
+                    {
+                        filteredTable.ImportRow(row);
+                    }
+                }
+
+                dgvTacGia.DataSource = filteredTable;
+                ApplyGridFormatting();
+            }
+            catch
+            {
+            }
+        }
+
+        private bool IsFlexibleMatch(string source, string normalizedKeyword)
+        {
+            string normalizedSource = NormalizeForSearch(source);
+
+            if (string.IsNullOrWhiteSpace(normalizedKeyword))
+                return true;
+
+            if (normalizedSource.Contains(normalizedKeyword))
+                return true;
+
+            string[] words = normalizedSource.Split(new char[] { ' ', ',', '.', ';', ':', '-', '_', '/', '\\', '(', ')', '[', ']', '{', '}' }, StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (string word in words)
+            {
+                if (word.Contains(normalizedKeyword))
+                    return true;
+
+                if (IsSubsequence(normalizedKeyword, word))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool IsSubsequence(string keyword, string source)
+        {
+            if (string.IsNullOrEmpty(keyword))
+                return true;
+
+            if (string.IsNullOrEmpty(source))
+                return false;
+
+            int i = 0;
+            int j = 0;
+
+            while (i < keyword.Length && j < source.Length)
+            {
+                if (keyword[i] == source[j])
+                    i++;
+
+                j++;
+            }
+
+            return i == keyword.Length;
+        }
+
+        private string NormalizeForSearch(string text)
+        {
+            string normalized = RemoveVietnameseSigns(text).ToLowerInvariant();
+
+            while (normalized.Contains("  "))
+                normalized = normalized.Replace("  ", " ");
+
+            return normalized.Trim();
+        }
+
+        private string RemoveVietnameseSigns(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return string.Empty;
+
+            string normalized = text.Normalize(System.Text.NormalizationForm.FormD);
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+
+            foreach (char c in normalized)
+            {
+                System.Globalization.UnicodeCategory uc = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+                if (uc != System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(c);
+                }
+            }
+
+            string result = sb.ToString()
+                              .Replace('đ', 'd')
+                              .Replace('Đ', 'D')
+                              .Normalize(System.Text.NormalizationForm.FormC);
+
+            // Hỗ trợ dữ liệu tiếng Việt cũ kiểu VNI/TCVN hiển thị như: Nguyeãn, Coâng, Tuaán...
+            result = result.Replace("uyea", "uyen")
+                           .Replace("uya", "uya")
+                           .Replace("oa", "o")
+                           .Replace("uaa", "uan")
+                           .Replace("uynh", "huynh").Replace("hhuynh", "huynh");
+
+            return result;
+        }
+
+        private void ApplyGridFormatting()
+        {
+            if (dgvTacGia.Columns["Maso"] != null)
+                dgvTacGia.Columns["Maso"].HeaderText = "Mã tác giả";
+
+            if (dgvTacGia.Columns["Hoten"] != null)
+                dgvTacGia.Columns["Hoten"].HeaderText = "Họ tên";
+
+            if (dgvTacGia.Columns["Diachi"] != null)
+                dgvTacGia.Columns["Diachi"].HeaderText = "Địa chỉ";
+
+            if (dgvTacGia.Columns["Dienthoai"] != null)
+                dgvTacGia.Columns["Dienthoai"].HeaderText = "Điện thoại";
+
+            dgvTacGia.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         }
 
         private void LoadData()
@@ -29,21 +215,10 @@ namespace HETHONGTINHNHUANBUT
             try
             {
                 string sql = "SELECT Maso, Hoten, Diachi, Dienthoai FROM TacGia";
-                dgvTacGia.DataSource = DataProvider.Instance.ExecuteQuery(sql);
-
-                if (dgvTacGia.Columns["Maso"] != null)
-                    dgvTacGia.Columns["Maso"].HeaderText = "Mã tác giả";
-
-                if (dgvTacGia.Columns["Hoten"] != null)
-                    dgvTacGia.Columns["Hoten"].HeaderText = "Họ tên";
-
-                if (dgvTacGia.Columns["Diachi"] != null)
-                    dgvTacGia.Columns["Diachi"].HeaderText = "Địa chỉ";
-
-                if (dgvTacGia.Columns["Dienthoai"] != null)
-                    dgvTacGia.Columns["Dienthoai"].HeaderText = "Điện thoại";
-
-                dgvTacGia.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                dtTacGiaGoc = DataProvider.Instance.ExecuteQuery(sql);
+                dgvTacGia.DataSource = dtTacGiaGoc;
+                ApplyGridFormatting();
+                ApplySearchFilter();
             }
             catch (Exception ex)
             {
